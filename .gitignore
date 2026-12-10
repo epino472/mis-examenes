@@ -1,0 +1,6 @@
+data/
+web/data.json
+.env
+*.pdf
+.claude/
+.DS_Store
