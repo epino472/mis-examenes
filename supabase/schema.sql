@@ -50,6 +50,7 @@ create table informes (
   titulo text not null,
   resumen text,
   nivel text default 'ok',            -- ok | atencion
+  explicacion text,                   -- explicación completa en lenguaje simple (IA)
   creado timestamptz default now()
 );
 
@@ -96,3 +97,6 @@ grant select, insert, update, delete on
   documentos, resultados, informes, medicamentos, interpretaciones to authenticated;
 grant select on miembros to authenticated;
 grant execute on function es_miembro(uuid) to authenticated;
+
+-- Si la tabla informes ya existía antes de esta versión:
+-- alter table informes add column if not exists explicacion text;
