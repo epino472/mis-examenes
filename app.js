@@ -150,7 +150,28 @@ const views = {
       <button class="btn sec" id="out">Cerrar sesión</button>`;
   },
 };
-const cardInforme = (r) => `<div class="card ${r.nivel === 'atencion' ? 'alert' : 'alert ok'}"><div class="name">${esc(r.titulo)}</div><div class="meta">${fmtDate(r.fecha)}</div><div>${esc(r.resumen)}</div></div>`;
+const cardInforme = (r) => `<button class="card ${r.nivel === 'atencion' ? 'alert' : 'alert ok'}" data-inf="${esc(r.id)}"><div class="name">${esc(r.titulo)}</div><div class="meta">${fmtDate(r.fecha)}</div><div>${esc(r.resumen)}</div><div class="meta" style="margin-top:6px;color:var(--main);font-weight:600">Toca para ver la explicación completa ›</div></button>`;
+
+async function abrirInforme(r) {
+  const d = $('#detail');
+  d.hidden = false;
+  const cab = `<button class="close" id="x">← Volver</button><h2>${esc(r.titulo)}</h2><p class="meta">${fmtDate(r.fecha)} · <span class="pill ${r.nivel === 'atencion' ? 'warn' : 'ok'}">${r.nivel === 'atencion' ? 'Para comentar con tu médico' : 'Sin hallazgos importantes'}</span></p><div class="card alert ${r.nivel === 'atencion' ? '' : 'ok'}"><div class="meta">Conclusión del informe</div>${esc(r.resumen)}</div>`;
+  const cierre = () => { $('#x').onclick = () => (d.hidden = true); };
+  if (!r.explicacion) {
+    d.innerHTML = cab + '<div class="spin">⏳ Preparando una explicación en palabras simples…</div>';
+    cierre();
+    const res = await sb.functions.invoke('analizar', { body: { informe_id: r.id } });
+    if (res.error) {
+      let det = res.error.message;
+      try { det = (await res.error.context.json()).error || det; } catch { /* sin detalle */ }
+      d.innerHTML = cab + `<p class="err">No se pudo preparar la explicación: ${esc(det)}</p>`;
+      return cierre();
+    }
+    r.explicacion = res.data.explicacion;
+  }
+  d.innerHTML = cab + `<div class="card ia" style="margin-top:12px"><h3>🤖 Explicación completa</h3>${esc(r.explicacion)}</div><p class="meta">Explicación general generada por IA a partir del informe. Solo tu médico puede decir qué significa para ti.</p>`;
+  cierre();
+}
 
 function show(tab = TAB) {
   TAB = tab;
@@ -159,6 +180,7 @@ function show(tab = TAB) {
   app.innerHTML = views[tab]();
   app.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => openDetail(DATA.indicadores[+b.dataset.k], b.dataset.f)));
   const sf = $('#sf'); if (sf) sf.onchange = () => { SELFECHA = sf.value; show('indicadores'); };
+  app.querySelectorAll('[data-inf]').forEach((b) => (b.onclick = () => abrirInforme(DATA.informes.find((r) => r.id === b.dataset.inf))));
   app.querySelectorAll('[data-up]').forEach((b) => (b.onclick = () => $('#pdf').click()));
   app.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
     if (!confirm('¿Quitar este remedio de la lista?')) return;
@@ -269,7 +291,7 @@ function revisar(doc, ex) {
     }).filter((f) => Number.isFinite(f.valor));
     const ops = [];
     if (filas.length) ops.push(sb.from('resultados').insert(filas));
-    if (ex.informe) ops.push(sb.from('informes').insert({ paciente_id: PACIENTE, documento_id: doc.id, fecha, tipo: ex.informe.tipo || null, titulo: ex.informe.titulo, resumen: ex.informe.resumen, nivel: ex.informe.nivel === 'atencion' ? 'atencion' : 'ok' }));
+    if (ex.informe) ops.push(sb.from('informes').insert({ paciente_id: PACIENTE, documento_id: doc.id, fecha, tipo: ex.informe.tipo || null, titulo: ex.informe.titulo, resumen: ex.informe.resumen, explicacion: ex.informe.explicacion || null, nivel: ex.informe.nivel === 'atencion' ? 'atencion' : 'ok' }));
     ops.push(sb.from('interpretaciones').insert({ paciente_id: PACIENTE, documento_id: doc.id, texto: ex.interpretacion }));
     ops.push(sb.from('documentos').update({ estado: 'confirmado', extraido: ex }).eq('id', doc.id));
     const out = await Promise.all(ops);
